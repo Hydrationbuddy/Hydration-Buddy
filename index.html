@@ -1,0 +1,469 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Desk Hydration Buddy</title>
+    <style>
+        :root {
+            --bg-mint: #e0f7fa;
+            --bg-blue: #e1f5fe;
+            --primary-blue: #81d4fa;
+            --primary-mint: #a5d6a7;
+            --text-dark: #546e7a;
+            --popup-shadow: 0 10px 25px rgba(129, 212, 250, 0.4);
+            --bounce-speed: 1s;
+        }
+
+        body {
+            margin: 0;
+            padding: 0;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, var(--bg-blue) 0%, var(--bg-mint) 100%);
+            min-height: 100vh;
+            color: var(--text-dark);
+            overflow: hidden; /* Keep it clean for desktop widget feel */
+        }
+
+        /* Dashboard Widget */
+        #dashboard {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            background: white;
+            padding: 20px;
+            border-radius: 20px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.05);
+            text-align: center;
+            z-index: 10;
+            border: 2px solid var(--primary-blue);
+        }
+
+        #dashboard h2 {
+            margin: 0 0 10px 0;
+            font-size: 1.1rem;
+            color: var(--primary-blue);
+        }
+
+        .stat-box {
+            background: var(--bg-blue);
+            border-radius: 10px;
+            padding: 10px;
+            margin-bottom: 10px;
+        }
+
+        .stat-value {
+            font-size: 1.5rem;
+            font-weight: bold;
+            color: #0288d1;
+        }
+
+        #next-timer {
+            font-size: 0.8rem;
+            color: #78909c;
+        }
+
+        /* Popup Container */
+        #popup {
+            position: fixed;
+            bottom: 30px;
+            right: 30px;
+            width: 280px;
+            background: white;
+            border-radius: 24px;
+            box-shadow: var(--popup-shadow);
+            text-align: center;
+            padding: 20px 20px 15px 20px;
+            z-index: 100;
+            border: 2px solid var(--primary-mint);
+            opacity: 0;
+            transform: translateY(20px) scale(0.95);
+            transition: all 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            pointer-events: none;
+        }
+
+        #popup.visible {
+            opacity: 1;
+            transform: translateY(0) scale(1);
+            pointer-events: all;
+        }
+
+        #popup-text {
+            font-weight: 600;
+            margin-bottom: 15px;
+            font-size: 1rem;
+        }
+
+        /* Buttons */
+        .btn-group {
+            display: flex;
+            gap: 10px;
+            justify-content: center;
+        }
+
+        button {
+            border: none;
+            padding: 8px 15px;
+            border-radius: 50px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: transform 0.2s, box-shadow 0.2s;
+            font-size: 0.85rem;
+        }
+
+        button:hover {
+            transform: scale(1.05);
+        }
+
+        .btn-yes {
+            background: var(--primary-mint);
+            color: white;
+            box-shadow: 0 4px 10px rgba(165, 214, 167, 0.4);
+        }
+
+        .btn-later {
+            background: #ffe0b2;
+            color: #ef6c00;
+            box-shadow: 0 4px 10px rgba(255, 224, 178, 0.4);
+        }
+
+        /* Character Container & Animations */
+        #character-container {
+            width: 120px;
+            height: 120px;
+            margin: 0 auto 10px auto;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .character-svg {
+            width: 100px;
+            height: 100px;
+        }
+
+        /* States */
+        .state-default { animation: float var(--bounce-speed) ease-in-out infinite; }
+        .state-happy { animation: happy-bounce 0.6s ease infinite; }
+        .state-sad { animation: sad-shake 0.8s ease infinite; }
+        .state-drinking { animation: drinking-slurp 1s ease infinite; }
+
+        /* Energy sparkles (hidden by default, shown via JS) */
+        .sparkle { opacity: 0; transition: opacity 0.3s; }
+        .is-energetic .sparkle { opacity: 1; animation: sparkle-spin 2s linear infinite; }
+
+        @keyframes float {
+            0%, 100% { transform: translateY(0); }
+            50% { transform: translateY(-5px); }
+        }
+
+        @keyframes happy-bounce {
+            0%, 100% { transform: translateY(0) scale(1); }
+            50% { transform: translateY(-15px) scale(1.1); }
+        }
+
+        @keyframes sad-shake {
+            0%, 100% { transform: translateX(0); }
+            25% { transform: translateX(-5px) rotate(-5deg); }
+            75% { transform: translateX(5px) rotate(5deg); }
+        }
+
+        @keyframes drinking-slurp {
+            0%, 100% { transform: rotate(0deg); }
+            25% { transform: rotate(-10deg) translateY(5px); }
+            75% { transform: rotate(10deg) translateY(5px); }
+        }
+
+        @keyframes sparkle-spin {
+            0% { transform: rotate(0deg) scale(0.5); opacity: 0; }
+            50% { opacity: 1; transform: rotate(180deg) scale(1); }
+            100% { transform: rotate(360deg) scale(0.5); opacity: 0; }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Dashboard -->
+    <div id="dashboard">
+        <h2>Desk Hydration Buddy</h2>
+        <div class="stat-box">
+            <div>Glasses today:</div>
+            <div class="stat-value" id="glass-count">0</div>
+        </div>
+        <div class="stat-box" style="background: #fff3e0;">
+            <div>Streak:</div>
+            <div class="stat-value" style="color: #ef6c00;" id="streak-count">0 Days 🔥</div>
+        </div>
+        <div id="next-timer">Next reminder in 20:00</div>
+    </div>
+
+    <!-- Popup -->
+    <div id="popup">
+        <div id="character-container" class="state-default">
+            <!-- Cute Chibi SVG Character -->
+            <svg class="character-svg" viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg">
+                <!-- Sparkles for high energy -->
+                <path class="sparkle" d="M10 20 L12 15 L14 20 L12 25 Z" fill="#FFD700" />
+                <path class="sparkle" d="M85 15 L87 10 L89 15 L87 20 Z" fill="#FFD700" style="animation-delay: 0.5s" />
+                <path class="sparkle" d="M15 80 L17 75 L19 80 L17 85 Z" fill="#FFD700" style="animation-delay: 1s" />
+
+                <!-- Body -->
+                <circle cx="50" cy="60" r="30" fill="#B3E5FC" stroke="#81D4FA" stroke-width="2"/>
+                
+                <!-- Arms holding bottle -->
+                <g id="arms">
+                    <path d="M30 60 Q15 50 20 70" stroke="#81D4FA" stroke-width="4" fill="none" stroke-linecap="round"/>
+                    <path d="M70 60 Q85 50 80 70" stroke="#81D4FA" stroke-width="4" fill="none" stroke-linecap="round"/>
+                </g>
+                
+                <!-- Water Bottle -->
+                <g id="bottle">
+                    <rect x="60" y="40" width="15" height="25" rx="3" fill="#E0F7FA" stroke="#4DD0E1" stroke-width="1.5"/>
+                    <rect x="63" y="35" width="9" height="8" rx="2" fill="#4DD0E1"/>
+                    <rect x="63" y="50" width="9" height="12" rx="1" fill="#4FC3F7"/> <!-- Water inside -->
+                </g>
+
+                <!-- Face Base -->
+                <circle cx="50" cy="55" r="22" fill="#E1F5FE"/>
+                
+                <!-- Eyes -->
+                <g id="eyes">
+                    <!-- Normal/Happy Eyes -->
+                    <ellipse cx="42" cy="52" rx="3" ry="4" fill="#37474F"/>
+                    <ellipse cx="58" cy="52" rx="3" ry="4" fill="#37474F"/>
+                    <!-- Eye shine -->
+                    <circle cx="43" cy="51" r="1" fill="white"/>
+                    <circle cx="59" cy="51" r="1" fill="white"/>
+                </g>
+
+                <!-- Mouths (swapped via JS) -->
+                <path id="mouth-happy" d="M42 62 Q50 72 58 62" stroke="#37474F" stroke-width="2" fill="none" stroke-linecap="round"/>
+                <path id="mouth-sad" d="M42 66 Q50 60 58 66" stroke="#37474F" stroke-width="2" fill="none" stroke-linecap="round" visibility="hidden"/>
+                <line id="mouth-drink" x1="45" y1="64" x2="55" y2="64" stroke="#37474F" stroke-width="2" stroke-linecap="round" visibility="hidden"/>
+
+                <!-- Blush -->
+                <circle cx="35" cy="60" r="5" fill="#F8BBD0" opacity="0.6"/>
+                <circle cx="65" cy="60" r="5" fill="#F8BBD0" opacity="0.6"/>
+            </svg>
+        </div>
+        
+        <div id="popup-text">Time to drink water! 💧</div>
+        
+        <div class="btn-group" id="buttons-active">
+            <button class="btn-yes" onclick="handleDrink()">Yes, I drank!</button>
+            <button class="btn-later" onclick="handleSnooze()">In 5 mins 🥺</button>
+        </div>
+    </div>
+
+    <script>
+        // --- STATE MANAGEMENT ---
+        let state = {
+            glasses: 0,
+            streak: 0,
+            lastDrinkDate: null,
+            nextReminderTime: Date.now() + (20 * 60 * 1000) // 20 mins from now initially
+        };
+
+        // Load from localStorage
+        function loadState() {
+            const saved = localStorage.getItem('hydrationBuddyState');
+            if (saved) {
+                state = JSON.parse(saved);
+            }
+            checkDateReset();
+        }
+
+        // Save to localStorage
+        function saveState() {
+            localStorage.setItem('hydrationBuddyState', JSON.stringify(state));
+        }
+
+        // Reset glasses if it's a new day
+        function checkDateReset() {
+            const today = new Date().toDateString();
+            if (state.lastDrinkDate && state.lastDrinkDate !== today) {
+                // Check if they missed yesterday completely to break streak
+                const yesterday = new Date(Date.now() - 86400000).toDateString();
+                if (state.lastDrinkDate !== yesterday) {
+                    state.streak = 0; // Broke streak
+                }
+                state.glasses = 0; // Reset daily count
+            }
+        }
+
+        // --- TIMER LOGIC ---
+        let timerInterval;
+
+        function startTimerLoop() {
+            clearInterval(timerInterval);
+            updateTimerDisplay();
+            
+            timerInterval = setInterval(() => {
+                const now = Date.now();
+                if (now >= state.nextReminderTime) {
+                    showPopup('default');
+                    // Pause timer effectively by setting it far into the future until user acts
+                    state.nextReminderTime = 9999999999999; 
+                }
+                updateTimerDisplay();
+            }, 1000);
+        }
+
+        function updateTimerDisplay() {
+            const diff = state.nextReminderTime - Date.now();
+            if (diff <= 0 || diff > 86400000) { // 86400000 ms = 24 hours (safety cap)
+                document.getElementById('next-timer').innerText = "Waiting for response...";
+                return;
+            }
+            const mins = Math.floor(diff / 60000);
+            const secs = Math.floor((diff % 60000) / 1000);
+            document.getElementById('next-timer').innerText = `Next reminder in ${mins}:${secs.toString().padStart(2, '0')}`;
+        }
+
+        function setReminderTime(minutes) {
+            state.nextReminderTime = Date.now() + (minutes * 60 * 1000);
+            saveState();
+            startTimerLoop();
+        }
+
+        // --- UI UPDATES ---
+        function updateDashboard() {
+            document.getElementById('glass-count').innerText = state.glasses;
+            document.getElementById('streak-count').innerText = `${state.streak} Days 🔥`;
+            
+            // Cute factor: Get more energetic based on glasses
+            const container = document.getElementById('character-container');
+            const speed = Math.max(0.3, 1 - (state.glasses * 0.1)); // Speeds up animation
+            
+            if (state.glasses >= 4) {
+                container.classList.add('is-energetic');
+                document.documentElement.style.setProperty('--bounce-speed', speed + 's');
+            } else {
+                container.classList.remove('is-energetic');
+            }
+        }
+
+        function setCharacterState(charState) {
+            const container = document.getElementById('character-container');
+            const mHappy = document.getElementById('mouth-happy');
+            const mSad = document.getElementById('mouth-sad');
+            const mDrink = document.getElementById('mouth-drink');
+            const eyes = document.getElementById('eyes');
+
+            // Reset classes
+            container.className = '';
+            mHappy.visibility = 'hidden';
+            mSad.visibility = 'hidden';
+            mDrink.visibility = 'hidden';
+            eyes.style.visibility = 'visible';
+
+            switch(charState) {
+                case 'happy':
+                    container.classList.add('state-happy');
+                    mHappy.visibility = 'visible';
+                    document.getElementById('popup-text').innerText = "Great job! Keep it up! ✨";
+                    break;
+                case 'sad':
+                    container.classList.add('state-sad');
+                    mSad.visibility = 'visible';
+                    document.getElementById('popup-text').innerText = "Please don't forget me... 🥺";
+                    break;
+                case 'drinking':
+                    container.classList.add('state-drinking');
+                    mDrink.visibility = 'visible';
+                    // Hide eyes to look like drinking
+                    eyes.style.visibility = 'hidden'; 
+                    document.getElementById('popup-text').innerText = "Glug glug glug... 💦";
+                    break;
+                default:
+                    container.classList.add('state-default');
+                    mHappy.visibility = 'visible';
+                    document.getElementById('popup-text').innerText = "Time to drink water! 💧";
+            }
+            
+            // Re-apply energetic class if applicable
+            if (state.glasses >= 4) container.classList.add('is-energetic');
+        }
+
+        function showPopup(stateType) {
+            const popup = document.getElementById('popup');
+            const buttons = document.getElementById('buttons-active');
+            
+            buttons.style.display = 'flex';
+            setCharacterState(stateType || 'default');
+            popup.classList.add('visible');
+        }
+
+        function hidePopup() {
+            const popup = document.getElementById('popup');
+            popup.classList.remove('visible');
+        }
+
+        // --- EVENT HANDLERS ---
+        function handleDrink() {
+            const buttons = document.getElementById('buttons-active');
+            buttons.style.display = 'none'; // Prevent double clicks
+
+            // 1. Drinking animation
+            setCharacterState('drinking');
+
+            // 2. After 1.5s, do happy animation, update stats, reset timer
+            setTimeout(() => {
+                setCharacterState('happy');
+                
+                // Update State
+                const today = new Date().toDateString();
+                if (state.lastDrinkDate !== today) {
+                    // First drink of the day, handle streak
+                    const yesterday = new Date(Date.now() - 86400000).toDateString();
+                    if (state.lastDrinkDate === yesterday) {
+                        state.streak++; // Continued streak
+                    } else if (state.lastDrinkDate === null) {
+                        state.streak = 1; // First time ever
+                    } else {
+                        state.streak = 1; // Skipped days, restart streak
+                    }
+                    state.lastDrinkDate = today;
+                }
+                
+                state.glasses++;
+                saveState();
+                updateDashboard();
+
+                // 3. Hide popup after showing happy dance
+                setTimeout(() => {
+                    hidePopup();
+                    setReminderTime(20); // Reset to 20 mins
+                }, 2000);
+
+            }, 1500);
+        }
+
+        function handleSnooze() {
+            const buttons = document.getElementById('buttons-active');
+            buttons.style.display = 'none'; // Prevent spam clicks
+
+            setCharacterState('sad');
+
+            setTimeout(() => {
+                hidePopup();
+                setReminderTime(5); // Remind in 5 mins
+            }, 2000);
+        }
+
+        // --- INITIALIZATION ---
+        loadState();
+        updateDashboard();
+        
+        // Check if there is leftover time from a previous session
+        if (state.nextReminderTime < Date.now()) {
+            // If the saved time has already passed, show popup immediately
+            showPopup('default');
+            state.nextReminderTime = 9999999999999; 
+        } else {
+            startTimerLoop();
+        }
+
+    </script>
+</body>
+</html>
